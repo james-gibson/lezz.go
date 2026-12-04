@@ -151,12 +151,17 @@ socket.
 | Source | Command | Notes |
 |---|---|---|
 | public GitHub SSH keys | `lezz anon --signer github:<user>` or `lezz debug fetch-keys --user <user>` | fetched from `https://github.com/<user>.keys`, pinned on first use (TOFU); `--refresh` updates |
-| local secure default | `lezz debug keygen` | Ed25519 key at `~/.lezz/keys/debug_ed25519` (0600) + `debug.allowed`; identity `local` |
+| local secure default | `lezz debug keygen` | Ed25519 key at `~/.lezz/keys/debug_ed25519` (0600) + `debug.allowed`; identity `local` (classical) |
 | explicit file | `lezz anon --allowed-signers <file> --identity <id>` | operator-managed allowed_signers |
 
 Leases are SSH signatures (`ssh-keygen -Y sign -n lezz-debug`). The private key
 never leaves the operator; the edge only verifies. The lease is bound to
 `seed_id`, limited to `observe|explain|shadow`, and expires.
+
+**Quantum safety:** Ed25519 SSHSIG signatures are not quantum-safe. OpenSSH has
+no ML-DSA signature key type, so `lezz debug keygen` cannot produce a
+post-quantum lease; use isotope's ML-DSA-65 evidence path when that property is
+required. Pinning a `github:` key (Ed25519) is classical in the same way.
 
 ```
 lezz debug keygen
