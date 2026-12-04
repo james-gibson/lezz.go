@@ -1,7 +1,9 @@
 package demo
 
 import (
+	"crypto"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
@@ -66,8 +68,11 @@ type clusterTrust struct {
 	Parent string
 	// Cert and Key are the certificate shape: the certificate an operator
 	// issued, and the private key it names. Key never leaves this process.
-	Cert *isotope.Certificate
-	Key  ed25519.PrivateKey
+	// KeyMaterial is the exact bytes handed to a child: a 64-byte Ed25519
+	// private key or its 32-byte seed, or a 32-byte ML-DSA-65 seed.
+	Cert        *isotope.Certificate
+	Key         crypto.Signer
+	KeyMaterial []byte
 	// Root and RootKey are the pinned issuer: the contract test in #26 —
 	// naming a root is not trusting it, so the key travels with it.
 	Root    string
@@ -120,7 +125,7 @@ func (t clusterTrust) ok() bool {
 		return false
 	}
 	if t.kind() == TrustCertificate {
-		return t.Cert != nil && len(t.Key) == ed25519.PrivateKeySize && t.Root != "" && t.RootKey != ""
+		return t.Cert != nil && t.Key != nil && len(t.KeyMaterial) > 0 && t.Root != "" && t.RootKey != ""
 	}
 	return t.Secret != ""
 }
@@ -140,7 +145,7 @@ func (t clusterTrust) env() []string {
 		}
 		return []string{
 			"LEZZ_CLUSTER_CERT=" + base64.StdEncoding.EncodeToString(body),
-			"LEZZ_CLUSTER_KEY=" + base64.StdEncoding.EncodeToString(t.Key),
+			"LEZZ_CLUSTER_KEY=" + base64.StdEncoding.EncodeToString(t.KeyMaterial),
 		}
 	}
 	return []string{
@@ -170,8 +175,31 @@ func (t clusterTrust) attestation(endpoint string) *isotope.Attestation {
 		return nil
 	}
 	if t.kind() == TrustCertificate {
-		att := isotope.SignReceiptEd25519(t.Key, *t.Cert, endpoint, time.Now())
-		return &att
+		subject, err := isotope.ParseRootKey(t.Cert.PublicKey)
+		if err != nil {
+			return nil
+		}
+		switch subject.AlgorithmName() {
+		case isotope.AlgorithmEd25519:
+			key, ok := t.Key.(ed25519.PrivateKey)
+			if !ok {
+				return nil
+			}
+			att := isotope.SignReceiptEd25519(key, *t.Cert, endpoint, time.Now())
+			return &att
+		case isotope.AlgorithmMLDSA65:
+			key, ok := t.Key.(*mldsa.PrivateKey)
+			if !ok {
+				return nil
+			}
+			att, err := isotope.SignReceiptMLDSA65(key, *t.Cert, endpoint, time.Now())
+			if err != nil {
+				return nil
+			}
+			return &att
+		default:
+			return nil
+		}
 	}
 	att := isotope.SignAttestation(t.Secret, t.Cluster, endpoint, time.Now())
 	return &att
@@ -273,7 +301,7 @@ func loadOrMintCertificate(stateDir, cluster string) (clusterTrust, error) {
 	if err != nil {
 		return clusterTrust{}, err
 	}
-	key, err := decodeClusterKey(strings.TrimSpace(string(keyRaw)))
+	key, material, err := decodeClusterKey(cert, strings.TrimSpace(string(keyRaw)))
 	if err != nil {
 		return clusterTrust{}, err
 	}
@@ -287,20 +315,14 @@ func loadOrMintCertificate(stateDir, cluster string) (clusterTrust, error) {
 	if cert.Cluster != cluster {
 		return clusterTrust{}, fmt.Errorf("certificate is for %q, but this cluster is %q", cert.Cluster, cluster)
 	}
-	pub, err := base64.StdEncoding.DecodeString(strings.TrimSpace(cert.PublicKey))
-	if err != nil {
-		return clusterTrust{}, fmt.Errorf("certificate public_key is not base64: %w", err)
-	}
-	if !ed25519.PublicKey(pub).Equal(key.Public()) {
-		return clusterTrust{}, fmt.Errorf("%s does not match the certificate's public_key", keyPath)
-	}
 	return clusterTrust{
-		Cluster: cluster,
-		Kind:    TrustCertificate,
-		Cert:    &cert,
-		Key:     key,
-		Root:    root.Root,
-		RootKey: root.PublicKey,
+		Cluster:     cluster,
+		Kind:        TrustCertificate,
+		Cert:        &cert,
+		Key:         key,
+		KeyMaterial: material,
+		Root:        root.Root,
+		RootKey:     root.PublicKey,
 	}, nil
 }
 
@@ -318,20 +340,49 @@ func decodeClusterCertificate(raw string) (isotope.Certificate, error) {
 	return cert, nil
 }
 
-// decodeClusterKey reads an ed25519 private key as base64, accepting the 64-byte
-// private key or its 32-byte seed.
-func decodeClusterKey(raw string) (ed25519.PrivateKey, error) {
+// decodeClusterKey reads the private key the certificate names. The certificate's
+// subject key selects the algorithm: a 32-byte Ed25519 seed and a 32-byte
+// ML-DSA-65 seed are indistinguishable, so the key length cannot decide. It
+// returns the signer and the exact bytes that travel to a child.
+func decodeClusterKey(cert isotope.Certificate, raw string) (crypto.Signer, []byte, error) {
 	decoded, err := base64.StdEncoding.DecodeString(raw)
 	if err != nil {
-		return nil, fmt.Errorf("cluster key is not base64: %w", err)
+		return nil, nil, fmt.Errorf("cluster key is not base64: %w", err)
 	}
-	switch len(decoded) {
-	case ed25519.PrivateKeySize:
-		return ed25519.PrivateKey(decoded), nil
-	case ed25519.SeedSize:
-		return ed25519.NewKeyFromSeed(decoded), nil
+	subject, err := isotope.ParseRootKey(cert.PublicKey)
+	if err != nil {
+		return nil, nil, fmt.Errorf("certificate public_key is unusable: %w", err)
+	}
+	switch subject.AlgorithmName() {
+	case isotope.AlgorithmEd25519:
+		var key ed25519.PrivateKey
+		switch len(decoded) {
+		case ed25519.PrivateKeySize:
+			key = ed25519.PrivateKey(decoded)
+		case ed25519.SeedSize:
+			key = ed25519.NewKeyFromSeed(decoded)
+		default:
+			return nil, nil, fmt.Errorf("cluster key is %d bytes, want %d or %d for Ed25519",
+				len(decoded), ed25519.PrivateKeySize, ed25519.SeedSize)
+		}
+		if !subject.Ed25519.Equal(key.Public()) {
+			return nil, nil, fmt.Errorf("cluster key does not match the certificate's public_key")
+		}
+		return key, decoded, nil
+	case isotope.AlgorithmMLDSA65:
+		if len(decoded) != mldsa.PrivateKeySize {
+			return nil, nil, fmt.Errorf("cluster key is %d bytes, want %d for ML-DSA-65",
+				len(decoded), mldsa.PrivateKeySize)
+		}
+		key, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), decoded)
+		if err != nil {
+			return nil, nil, fmt.Errorf("cluster key is not a usable ML-DSA-65 key: %w", err)
+		}
+		if !subject.MLDSA65.Equal(key.Public()) {
+			return nil, nil, fmt.Errorf("cluster key does not match the certificate's public_key")
+		}
+		return key, decoded, nil
 	default:
-		return nil, fmt.Errorf("cluster key is %d bytes, want %d or %d",
-			len(decoded), ed25519.PrivateKeySize, ed25519.SeedSize)
+		return nil, nil, fmt.Errorf("certificate public_key uses unsupported algorithm %q", subject.AlgorithmName())
 	}
 }

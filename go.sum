@@ -54,10 +54,10 @@ github.com/hashicorp/go-version v1.8.0/go.mod h1:fltr4n8CU8Ke44wwGCBoEymUuxUHl09
 github.com/hashicorp/golang-lru v0.5.4 h1:YDjusn29QI/Das2iO9M0BHnIbxPeyuCHsjMW+lJfyTc=
 github.com/hashicorp/golang-lru/v2 v2.0.7 h1:a+bsQ5rvGLjzHuww6tVxozPZFVghXaHOwFs4luLUK2k=
 github.com/hashicorp/golang-lru/v2 v2.0.7/go.mod h1:QeFd9opnmA6QUJc5vARoKUSoFhyfM2/ZepoAG6RGpeM=
-github.com/james-gibson/isotope v0.6.0 h1:ejuCEp4h5zjhHdlF2tImbZZNQOGjKXaqAP4HNANitaQ=
-github.com/james-gibson/isotope v0.6.0/go.mod h1:Ldk+q+foRZrJ8apCeCB+b9HdwytbkxIVnMZMQsDtaDA=
-github.com/james-gibson/smoke-alarm v0.13.1 h1:MVuemplwEeH7/ZgpW6D+3uUJ4BKoeAxtQudH+eIXRfE=
-github.com/james-gibson/smoke-alarm v0.13.1/go.mod h1:3gdSQYus7m7woa9g+UKEJiyCCYFs25rkrpiq+7cr700=
+github.com/james-gibson/isotope v0.7.0 h1:MqdTZQ9KWxuBazpOWUbh44Vgx7c0K3YgTi9eG/Bf0wo=
+github.com/james-gibson/isotope v0.7.0/go.mod h1:dpF/cIMGqx+s4TEjYD836F0fSDw+VkvFvUXQ3rZKRew=
+github.com/james-gibson/smoke-alarm v0.14.0 h1:4gbKneBSmCePDttIOvCOvIy5HcQwcZKpLR3miJCE6tk=
+github.com/james-gibson/smoke-alarm v0.14.0/go.mod h1:bQ+fdoT1sLLRRu47Y+iooFLLUql1kor82O9ZFHEbTLE=
 github.com/kr/pretty v0.3.1 h1:flRD4NNwYAUpkphVc1HcthR4KEIFJ65n8Mw5qdRn3LE=
 github.com/kr/pretty v0.3.1/go.mod h1:hoEshYVHaxMs3cyo3Yncou5ZscifuDolrwPKZanG3xk=
 github.com/kr/text v0.2.0 h1:5Nx0Ya0ZqY2ygV366QzturHI13Jq95ApcVaJBhpS+AY=
