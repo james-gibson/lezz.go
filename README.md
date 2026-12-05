@@ -4,6 +4,19 @@ The orchestration layer for the prototype lab. Installs and manages the other la
 
 ---
 
+## Safety declaration
+
+The read-only MCP wrapper (`lezz mcp`) is declared in
+[`lab-safety/sheets/lezz-mcp-wrapper.md`](../lab-safety/sheets/lezz-mcp-wrapper.md):
+two tools, both `R`, loopback-bound, with no caller-supplied endpoint. Executable
+declaration:
+[`features/lezz-mcp-wrapper.feature`](../lab-safety/sheets/features/lezz-mcp-wrapper.feature),
+isotope `iso-lezz-mcp-wrapper-v1:08a7bb6abee2ca2f`.
+
+The anonymous surface (`lezz anon`) is a separate surface with an empty tool list
+and a lease-gated debug socket; it is not covered by this sheet. Do not restate
+the sheet here.
+
 ## Trust after connection
 
 **A caller can connect to an MCP service; whether it is trusted after connecting is
