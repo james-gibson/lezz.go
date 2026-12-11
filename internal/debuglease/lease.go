@@ -3,6 +3,10 @@
 // The default trust source is the operator's public GitHub SSH keys; when those
 // are not configured, a local Ed25519 key and allowed-signers file are created
 // with 0600 permissions.
+//
+// Ed25519 SSHSIG is classical and not quantum-safe. OpenSSH has no ML-DSA
+// signature key type, so a post-quantum lease needs isotope's ML-DSA-65 path
+// rather than this package; see isotope/docs/quantum-safe.md.
 package debuglease
 
 import (

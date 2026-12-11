@@ -1,6 +1,7 @@
 package demo
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
@@ -321,7 +322,7 @@ func TestCertificateTrustIsProvisionedAndSurvivesRotation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("rotation: %v", err)
 	}
-	if !rotated.Key.Equal(trust.Key) {
+	if !bytes.Equal(rotated.KeyMaterial, trust.KeyMaterial) {
 		t.Fatal("rotation minted a new signing key, which would invalidate the certificate")
 	}
 	if got := rotated.attestation(endpoint); got == nil {
