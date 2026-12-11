@@ -163,21 +163,30 @@ func EncodeTXT(a Announcement) string {
 	return strings.Join(fields, " ")
 }
 
+// MinKeyBytes is the floor for the seed-scoped HMAC key. 32 bytes matches the
+// WAN secret floor: a shorter key is brute-forceable offline from a single
+// captured announcement, and this HMAC is the only thing that makes a TXT
+// record meaningful — the transport is untrusted by design.
+const MinKeyBytes = 32
+
 // DecodeKey accepts both raw URL and standard base64 so an operator can paste
 // a key from either a DNS zone file or a shell.
 func DecodeKey(text string) ([]byte, error) {
 	if text == "" {
 		return nil, fmt.Errorf("key is empty")
 	}
-	if key, err := base64.RawURLEncoding.DecodeString(text); err == nil && len(key) >= 16 {
-		return key, nil
+	var key []byte
+	if decoded, err := base64.RawURLEncoding.DecodeString(text); err == nil {
+		key = decoded
+	} else {
+		decoded, stdErr := base64.StdEncoding.DecodeString(text)
+		if stdErr != nil {
+			return nil, fmt.Errorf("decode key: %w", err)
+		}
+		key = decoded
 	}
-	key, err := base64.StdEncoding.DecodeString(text)
-	if err != nil {
-		return nil, fmt.Errorf("decode key: %w", err)
-	}
-	if len(key) < 16 {
-		return nil, fmt.Errorf("key must be at least 16 bytes")
+	if len(key) < MinKeyBytes {
+		return nil, fmt.Errorf("key is %d bytes, need at least %d; generate one with: openssl rand -base64 32", len(key), MinKeyBytes)
 	}
 	return key, nil
 }

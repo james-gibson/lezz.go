@@ -23,6 +23,12 @@ LOGDIR="${LOGDIR:-$HOME/Library/Logs}"
 [ -x "$BINARY" ] || { echo "binary not found or not executable: $BINARY" >&2; exit 1; }
 BINARY="$(cd "$(dirname "$BINARY")" && pwd)/$(basename "$BINARY")"
 CONFIG="$(cd "$(dirname "$CONFIG")" && pwd)/$(basename "$CONFIG")"
+
+# Refuse to write a supervised unit around a config that cannot serve. A
+# KeepAlive/Restart=always unit around a bad config restarts it forever, and the
+# failure reads as an outage instead of as the config error it is.
+"$BINARY" -check-config -config "$CONFIG" || { echo "config refused by preflight: $CONFIG" >&2; exit 1; }
+
 mkdir -p "$LOGDIR"
 
 case "$(uname -s)" in

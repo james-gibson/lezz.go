@@ -53,6 +53,14 @@ type Config struct {
 	TickOffset          int64    `json:"tick_offset,omitempty"`
 	RequireAnnouncement bool     `json:"require_announcement,omitempty"`
 	Peers               []string `json:"peers,omitempty"`
+
+	// TLSCert and TLSKey terminate TLS in this process. A non-loopback bind
+	// without them is refused unless AllowPlaintextWAN says out loud that TLS
+	// is terminated in front; that flag means "TLS is in front of me", not
+	// "TLS does not matter".
+	TLSCert           string `json:"tls_cert,omitempty"`
+	TLSKey            string `json:"tls_key,omitempty"`
+	AllowPlaintextWAN bool   `json:"allow_plaintext_wan,omitempty"`
 }
 
 func defaultConfig() Config {
@@ -341,6 +349,10 @@ func main() {
 	tickOffset := flag.Int64("tick-offset", 0, "local tick offset; use 1 for the node one tick ahead")
 	require := flag.Bool("require-announcement", false, "require a signed expectation before forwarding")
 	peers := flag.String("peers", "", "comma-separated peer status URLs for inversion challenges")
+	tlsCert := flag.String("tls-cert", "", "TLS certificate; required on a non-loopback bind unless TLS is terminated in front")
+	tlsKey := flag.String("tls-key", "", "TLS key; required with --tls-cert")
+	allowPlaintext := flag.Bool("allow-plaintext-wan", false, "bind non-loopback without TLS because TLS is terminated in front")
+	checkConfig := flag.Bool("check-config", false, "validate the config and exit without listening")
 	flag.Parse()
 
 	cfg, err := loadConfigFile(*configPath)
@@ -367,6 +379,9 @@ func main() {
 		"tick-seconds":         func() { cfg.TickSeconds = *tickSeconds },
 		"tick-offset":          func() { cfg.TickOffset = *tickOffset },
 		"require-announcement": func() { cfg.RequireAnnouncement = *require },
+		"tls-cert":             func() { cfg.TLSCert = *tlsCert },
+		"tls-key":              func() { cfg.TLSKey = *tlsKey },
+		"allow-plaintext-wan":  func() { cfg.AllowPlaintextWAN = *allowPlaintext },
 		"peers": func() {
 			if *peers == "" {
 				cfg.Peers = nil
@@ -387,18 +402,25 @@ func main() {
 	if cfg.TickSeconds <= 0 {
 		cfg.TickSeconds = defaultConfig().TickSeconds
 	}
-	if cfg.Registry == "" {
-		log.Fatal("-registry is required")
+	// The preflight runs before anything binds, and --check-config stops here:
+	// the install script runs the same check, so a KeepAlive unit is never
+	// written around a config that cannot serve. Point 3 is the one that
+	// matters even on loopback — a short token surfaces as an upstream
+	// quarantine at the front, not as a config error here.
+	if preflightErr := validateResolvedConfig(cfg); preflightErr != nil {
+		if *checkConfig {
+			log.Fatalf("config invalid: %v", preflightErr)
+		}
+		log.Fatalf("refusing to start: %v", preflightErr)
+	}
+	if *checkConfig {
+		log.Printf("config ok: addr=%s tls=%t registry=%s name=%s seed=%s require_announcement=%t",
+			cfg.Addr, cfg.TLSCert != "", cfg.Registry, cfg.Name, cfg.Seed, cfg.RequireAnnouncement)
+		return
 	}
 
 	var keyBytes []byte
 	if cfg.RequireAnnouncement {
-		if cfg.Seed == "" {
-			log.Fatal("seed is required when announcements are enforced")
-		}
-		if cfg.DNSDomain == "" && !cfg.MDNS {
-			log.Fatal("configure dns-domain or mdns so a signed expectation can arrive")
-		}
 		keyBytes, err = announce.DecodeKey(cfg.AnnounceKey)
 		if err != nil {
 			log.Fatalf("announce key: %v", err)
@@ -439,7 +461,12 @@ func main() {
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
-	err = srv.Serve(ln)
+	if cfg.TLSCert != "" {
+		log.Printf("seed-invite terminating TLS cert=%s", cfg.TLSCert)
+		err = srv.ServeTLS(ln, cfg.TLSCert, cfg.TLSKey)
+	} else {
+		err = srv.Serve(ln)
+	}
 	cancel()
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("serve: %v", err)

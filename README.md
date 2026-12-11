@@ -101,6 +101,7 @@ Two commands ship beside `lezz` and carry the seed/address plane
 ```sh
 seed-announce -key <b64> -seed <id> -slot <slot> [-dns-domain <zone>] [-mdns]
 seed-invite   -config ./configs/seed-invite.json
+seed-invite   -check-config -config ./configs/seed-invite.json   # preflight, no listen
 ```
 
 ```sh

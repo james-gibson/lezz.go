@@ -12,6 +12,9 @@
   "tick_seconds": 5,
   "tick_offset": 0,
   "require_announcement": true,
+  "tls_cert": "",
+  "tls_key": "",
+  "allow_plaintext_wan": false,
   "peers": [
     "http://peer-a.example:8080",
     "http://peer-b.example:8080"
